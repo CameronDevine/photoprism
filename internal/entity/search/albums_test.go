@@ -743,4 +743,50 @@ func TestAlbums(t *testing.T) {
 
 		assert.Equal(t, false, result[0].AlbumFavorite)
 	})
+	t.Run("FolderChildrenRoot", func(t *testing.T) {
+		f := form.SearchAlbums{
+			Type:     entity.AlbumFolder,
+			Children: true,
+			Path:     "",
+			Count:    100,
+			Offset:   0,
+			Order:    "name",
+		}
+
+		result, err := Albums(f)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Only root-level folders (no slash in path) should be returned.
+		for _, r := range result {
+			assert.NotContains(t, r.AlbumPath, "/", "root children must not contain a slash: %s", r.AlbumPath)
+		}
+
+		assert.GreaterOrEqual(t, len(result), 1)
+	})
+	t.Run("FolderChildrenPath", func(t *testing.T) {
+		f := form.SearchAlbums{
+			Type:     entity.AlbumFolder,
+			Children: true,
+			Path:     "2015",
+			Count:    100,
+			Offset:   0,
+			Order:    "name",
+		}
+
+		result, err := Albums(f)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Only direct children of "2015" should be returned.
+		for _, r := range result {
+			assert.True(t, len(r.AlbumPath) > len("2015/"), "child path must be longer than parent: %s", r.AlbumPath)
+			assert.Equal(t, "2015/", r.AlbumPath[:5], "child path must start with 2015/: %s", r.AlbumPath)
+			assert.NotContains(t, r.AlbumPath[5:], "/", "child path must not go deeper than one level: %s", r.AlbumPath)
+		}
+	})
 }

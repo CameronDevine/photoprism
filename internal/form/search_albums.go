@@ -5,6 +5,8 @@ type SearchAlbums struct {
 	Query    string `form:"q"`
 	UID      string `form:"uid"`
 	Type     string `form:"type"`
+	Path     string `form:"path"`
+	Children bool   `form:"children"`
 	Location string `form:"location"`
 	Category string `form:"category"`
 	Slug     string `form:"slug"`

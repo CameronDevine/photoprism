@@ -27,6 +27,8 @@ import (
 //	@Param		offset	query		int		false	"search result offset"		minimum(0)	maximum(100000)
 //	@Param		order	query		string	false	"sort order"				Enums(favorites, name, title, added, edited)
 //	@Param		q		query		string	false	"search query"
+//	@Param		path	query		string	false	"parent folder path for hierarchical navigation (type=folder only)"
+//	@Param		children	query	bool	false	"limit results to direct children of path (type=folder only)"
 //	@Router		/api/v1/albums [get]
 func SearchAlbums(router *gin.RouterGroup) {
 	router.GET("/albums", func(c *gin.Context) {

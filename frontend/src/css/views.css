@@ -50,6 +50,29 @@
     left: 0;
 }
 
+.album-results .folder-type-indicator {
+    position: absolute;
+    top: 6px;
+    pointer-events: none;
+    opacity: 0.9;
+    font-size: 18px;
+    line-height: 1;
+    color: #fff;
+    text-shadow:
+        -1px -1px 0 #0004,
+        1px -1px 0 #0004,
+        -1px 1px 0 #0004,
+        1px 1px 0 #0004;
+}
+
+.is-ltr .album-results .folder-type-indicator {
+    left: 8px;
+}
+
+.is-rtl .album-results .folder-type-indicator {
+    right: 8px;
+}
+
 .label-results .info-count {
     position: absolute;
     left: 12px;

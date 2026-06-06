@@ -126,6 +126,16 @@
       <p-scroll :hide-panel="hideExpansionPanel" :load-more="loadMore" :load-disabled="scrollDisabled" :load-distance="scrollDistance" :loading="loading">
       </p-scroll>
 
+      <v-breadcrumbs v-if="context === 'folder'" :items="breadcrumbItems" density="compact" class="ps-3 pt-2 pb-0">
+        <template #divider>
+          <i class="mdi mdi-chevron-right" />
+        </template>
+        <template #title="{ item }">
+          <a v-if="item.to" class="text-medium-emphasis text-decoration-none" href="#" @click.prevent="$router.push(item.to)">{{ item.title }}</a>
+          <span v-else>{{ item.title }}</span>
+        </template>
+      </v-breadcrumbs>
+
       <p-album-clipboard
         :refresh="refresh"
         :selection="selection"
@@ -167,7 +177,7 @@
           >
             <div
               :key="album.UID"
-              :title="album.Title"
+              :title="album.Title || album.Name"
               :style="`background-image: url(${album.thumbnailUrl('tile_500')})`"
               class="preview"
               @touchstart.passive="input.touchStart($event, index)"
@@ -176,6 +186,9 @@
               @click.stop.prevent="onClick($event, index)"
             >
               <div class="preview__overlay"></div>
+              <div v-if="album.Type === 'folder' || (isFolderDrillDown && !album.PhotoUID)" class="folder-type-indicator" :title="$gettext('Folder')">
+                <i class="mdi mdi-folder" />
+              </div>
               <button
                 v-if="canShare && album.LinkCount > 0"
                 class="action-share"
@@ -197,6 +210,7 @@
                 <i class="mdi mdi-circle-outline select-off" />
               </button>
               <button
+                v-if="!album.PhotoUID"
                 class="input-favorite"
                 @touchstart.stop="input.touchStart($event, index)"
                 @touchend.stop="toggleLike($event, index)"
@@ -218,7 +232,15 @@
               </button>
             </div>
 
-            <div class="meta">
+            <!-- File item (photo) in folder drill-down -->
+            <div v-if="album.PhotoUID" class="meta">
+              <button :title="album.baseName()" class="meta-title" @click.stop.prevent="openPhoto(album)">
+                {{ album.baseName() }}
+              </button>
+            </div>
+
+            <!-- Folder album or folder item -->
+            <div v-else class="meta">
               <button
                 v-if="album.Type === 'month'"
                 :title="album.Title"
@@ -251,11 +273,20 @@
                   <i class="mdi mdi-folder" />
                   /{{ album.Path }}
                 </button>
+                <button
+                  v-if="(album.Type === 'folder' || (isFolderDrillDown && !album.PhotoUID)) && context === 'folder'"
+                  :title="$gettext('View Photos')"
+                  class="meta-photos"
+                  @click.stop.prevent="$router.push(album.route ? album.route(view) : { name: 'folders', query: { path: album.Path } })"
+                >
+                  <i class="mdi mdi-image-multiple" />
+                  {{ $gettext(`View Photos`) }}
+                </button>
                 <button v-if="album.Category !== ''" :title="album.Category" class="meta-category" @click.exact="edit(album)">
                   <i class="mdi mdi-tag" />
                   {{ album.Category }}
                 </button>
-                <button v-if="album.getLocation() !== ''" class="meta-location text-truncate" @click.exact="edit(album)">
+                <button v-if="album.getLocation && album.getLocation() !== ''" class="meta-location text-truncate" @click.exact="edit(album)">
                   <i class="mdi mdi-map-marker" />
                   {{ album.getLocation() }}
                 </button>
@@ -279,6 +310,8 @@
 
 <script>
 import Album from "model/album";
+import { Folder } from "model/folder";
+import Thumb from "model/thumb";
 import { DateTime } from "luxon";
 import RestModel from "model/rest";
 import { MaxItems } from "common/clipboard";
@@ -323,7 +356,8 @@ export default {
     const q = query["q"] ? query["q"] : "";
     const category = query["category"] ? query["category"] : "";
     const year = query["year"] ? parseInt(query["year"]) : "";
-    const filter = { q, category, order, reverse, year };
+    const path = query["path"] ? query["path"] : "";
+    const filter = { q, category, order, reverse, year, path };
     const settings = {};
     const features = this.$config.getSettings().features;
 
@@ -414,6 +448,32 @@ export default {
     canExpand: function () {
       return this.canManage && !this.staticFilter["order"];
     },
+    isFolderDrillDown: function () {
+      return this.context === "folder" && !!this.filter.path;
+    },
+    breadcrumbItems: function () {
+      if (this.context !== "folder") {
+        return [];
+      }
+
+      const items = [{ title: this.$gettext("Folders"), to: { name: "folders" } }];
+
+      if (!this.filter.path) {
+        return items;
+      }
+
+      const parts = this.filter.path.split("/");
+
+      parts.forEach((part, i) => {
+        const segPath = parts.slice(0, i + 1).join("/");
+        items.push({
+          title: part,
+          to: i < parts.length - 1 ? { name: "folders", query: { path: segPath } } : null,
+        });
+      });
+
+      return items;
+    },
   },
   watch: {
     $route() {
@@ -431,6 +491,7 @@ export default {
       this.filter.q = this.q;
       this.filter.category = query["category"] ? query["category"] : "";
       this.filter.year = query["year"] ? parseInt(query["year"]) : "";
+      this.filter.path = query["path"] ? query["path"] : "";
       this.filter.order = this.sortOrder();
       this.filter.reverse = this.sortReverse();
 
@@ -848,6 +909,14 @@ export default {
         } else {
           this.toggleSelection(this.results[index].getId());
         }
+      } else if (this.context === "folder") {
+        const item = this.results[index];
+
+        if (this.isFolderDrillDown && item.PhotoUID) {
+          this.openPhoto(item);
+        } else {
+          this.$router.push({ name: "folders", query: { path: item.Path } });
+        }
       } else {
         this.$router.push(this.results[index].route(this.view));
       }
@@ -862,7 +931,43 @@ export default {
         }
       }
     },
+    openPhoto(file) {
+      if (!file || !file.PhotoUID || !file.Hash) {
+        return;
+      }
+
+      // Build thumbs from all photo items visible in the current results.
+      const files = this.results.filter((item) => !!item.PhotoUID && !!item.Hash);
+      const thumbs = files.map((f) => {
+        const fakePhoto = {
+          UID: f.PhotoUID,
+          Type: f.MediaType,
+          Title: f.baseName ? f.baseName() : f.Name,
+          Caption: "",
+          Lat: 0,
+          Lng: 0,
+          TakenAtLocal: "",
+          TimeZone: "",
+          Favorite: false,
+          isPlayable() {
+            return f.Video;
+          },
+          Duration: f.Duration || 0,
+        };
+
+        return Thumb.fromFile(fakePhoto, f);
+      });
+
+      const index = files.indexOf(file);
+
+      this.$lightbox.openModels(thumbs, Math.max(0, index));
+    },
     loadMore(force = false) {
+      // Drill-down results are fully loaded at once; no pagination needed.
+      if (this.isFolderDrillDown) {
+        return;
+      }
+
       const restoring = this.restorePending > 0;
 
       if (!force && (this.scrollDisabled || this.$view.isHidden(this))) {
@@ -1075,6 +1180,30 @@ export default {
       this.page = 0;
       this.loading = true;
       this.listen = false;
+
+      // When drilling into a folder path, fetch mixed subfolders + files via the originals API.
+      if (this.isFolderDrillDown) {
+        Folder.originals(this.filter.path, { files: true, count: 999 })
+          .then((resp) => {
+            this.results = resp.models;
+
+            if (!resp.models.length) {
+              this.$notify.warn(this.$gettext("No results"));
+            }
+
+            this.finishRestore();
+          })
+          .catch(() => {
+            this.results = [];
+          })
+          .finally(() => {
+            this.dirty = false;
+            this.loading = false;
+            this.listen = true;
+          });
+
+        return;
+      }
 
       const params = this.searchParams();
 

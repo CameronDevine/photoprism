@@ -162,6 +162,16 @@ func UserAlbums(frm form.SearchAlbums, sess *entity.Session) (results AlbumResul
 		s = s.Where("albums.album_type IN (?)", strings.Split(frm.Type, txt.Or))
 	}
 
+	// Filter to direct children of the given path when hierarchical folder navigation is enabled.
+	if frm.Children && frm.Type == entity.AlbumFolder {
+		if frm.Path == "" {
+			s = s.Where("albums.album_path NOT LIKE ?", "%/%")
+		} else {
+			s = s.Where("albums.album_path LIKE ? AND albums.album_path NOT LIKE ?",
+				frm.Path+"/%", frm.Path+"/%/%")
+		}
+	}
+
 	if txt.NotEmpty(frm.Category) {
 		s = s.Where("albums.album_category IN (?)", strings.Split(frm.Category, txt.Or))
 	}
