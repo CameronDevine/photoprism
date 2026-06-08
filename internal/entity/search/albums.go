@@ -15,6 +15,8 @@ import (
 	"github.com/photoprism/photoprism/pkg/txt"
 )
 
+const folderAlbumPhotoPathPredicate = "(photo_path = albums.album_path OR (INSTR(photo_path, albums.album_path) = 1 AND SUBSTR(photo_path, LENGTH(albums.album_path) + 1, 1) = '/'))"
+
 // Albums finds AlbumResults based on the search form without checking rights or permissions.
 func Albums(frm form.SearchAlbums) (results AlbumResults, err error) {
 	return UserAlbums(frm, nil)
@@ -153,9 +155,17 @@ func UserAlbums(frm form.SearchAlbums, sess *entity.Session) (results AlbumResul
 
 	// Filter private albums.
 	if frm.Public {
-		s = s.Where("albums.album_private = 0 AND (albums.album_type <> 'folder' OR albums.album_path IN (SELECT photo_path FROM photos WHERE photo_private = 0 AND photo_quality > -1 AND deleted_at IS NULL))")
+		s = s.Where(
+			"albums.album_private = 0 AND (albums.album_type <> 'folder' OR EXISTS (SELECT 1 FROM photos WHERE "+
+				folderAlbumPhotoPathPredicate+
+				" AND photo_private = 0 AND photo_quality > -1 AND deleted_at IS NULL))",
+		)
 	} else {
-		s = s.Where("albums.album_type <> 'folder' OR albums.album_path IN (SELECT photo_path FROM photos WHERE photo_quality > -1 AND deleted_at IS NULL)")
+		s = s.Where(
+			"albums.album_type <> 'folder' OR EXISTS (SELECT 1 FROM photos WHERE "+
+				folderAlbumPhotoPathPredicate+
+				" AND photo_quality > -1 AND deleted_at IS NULL)",
+		)
 	}
 
 	if txt.NotEmpty(frm.Type) {

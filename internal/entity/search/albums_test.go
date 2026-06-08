@@ -789,4 +789,45 @@ func TestAlbums(t *testing.T) {
 			assert.NotContains(t, r.AlbumPath[5:], "/", "child path must not go deeper than one level: %s", r.AlbumPath)
 		}
 	})
+	t.Run("FolderChildrenRootUsesDescendantPhotos", func(t *testing.T) {
+		rootFolder := entity.NewFolderAlbum("2015", "2015", "path:\"2015\" public:true")
+
+		if rootFolder == nil {
+			t.Fatal("expected root folder album fixture")
+		}
+
+		if err := rootFolder.Create(); err != nil {
+			t.Fatal(err)
+		}
+
+		defer func() {
+			_ = entity.UnscopedDb().Delete(rootFolder).Error
+		}()
+
+		f := form.SearchAlbums{
+			Type:     entity.AlbumFolder,
+			Children: true,
+			Path:     "",
+			Count:    100,
+			Offset:   0,
+			Order:    "name",
+		}
+
+		result, err := Albums(f)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		found := false
+
+		for _, r := range result {
+			if r.AlbumPath == "2015" {
+				found = true
+				break
+			}
+		}
+
+		assert.True(t, found, "expected root folder path 2015 to be visible when descendant photos exist")
+	})
 }
